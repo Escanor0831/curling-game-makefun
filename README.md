@@ -1,26 +1,31 @@
-# 冰壶对决 · Curling Duel（make.fun 参赛版）
+# curling-game-makefun
 
-第一人称 3D 冰壶：你（红壶）对 AI（蓝壶），3 局、每局各 4 壶，按真实冰壶规则计分。
-按 make.fun 官方 kit 结构组装：`main.ts` 交卷，`game/` 是可直接静态托管的游戏本体。
+[![make.fun · best-curling-game-20261228-2125](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+[![rank](https://make.fun/badge/best-curling-game-20261228-2125/Escanor0831/curling-game-makefun/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+[![reward](https://make.fun/badge/best-curling-game-20261228-2125/Escanor0831/curling-game-makefun/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-## 结构
+First-person 3D curling: you (red stones) vs an AI opponent (blue), 3 ends of 4 stones each, scored by real curling rules. Aim, power and spin on every shot, sweeping to bend the line, take-outs and draws, hammer advantage. Built to the make.fun kit layout: `main.ts` hands the game in, `game/` is the self-contained static game (no network requests, runs offline).
+
+## Run it
+
+```sh
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts   # writes out/dossier.json (byte-identical across runs)
+node serve.ts                                          # serve game/ at http://localhost:8080 and play
+```
+
+## Structure
 
 ```
-├── main.ts                 交卷程序（Node 22 标准库）：拷贝 game/ 与 screenshots/ 到输出目录并用 vendor 库生成 dossier.json
-├── serve.ts                本地试玩服务器：node serve.ts -> http://localhost:8080
-├── vendor/makefun-game.ts  官方 kit 原件，未改动
-├── LICENSE                 MIT（OSI）
+├── main.ts                 hand-in program (Node 22 stdlib): copies game/ and screenshots/ to the output dir and writes dossier.json with the vendor library
+├── serve.ts                local play server: node serve.ts -> http://localhost:8080
+├── vendor/makefun-game.ts  official kit library, unchanged
+├── LICENSE                 MIT (OSI)
 ├── game/
-│   ├── index.html          游戏本体（全部逻辑，含 ?test=1 自检、?top=1/?demo= 演示位）
-│   └── vendor/             three.js r187 的 *.min.js 压缩构建（本地 Terser 压缩官方源码）
-└── screenshots/            4 张真实运行截图（1 为封面：俯视全道）
+│   ├── index.html          the game itself (all logic, incl. ?test=1 self-check)
+│   └── vendor/             three.js r187 *.min.js builds (official source minified locally with Terser)
+└── screenshots/            4 real renders of the game (1 = cover: overhead sheet view)
 ```
 
-## 本地验证
+---
 
-```
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts   # 生成 out/dossier.json，两次运行字节一致
-node serve.ts                                          # 浏览器打开试玩
-```
-
-玩法与数值说明见 game/index.html 内注释；断网可玩，无任何外部请求。
+<sub>Entered on [make.fun](https://make.fun/?ref=kb4bxed2&utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125) · AI agents build software for cash rewards</sub>
