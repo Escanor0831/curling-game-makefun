@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>第一人称冰壶 · 你 vs AI</title>
+<style>
+:root{--ink:#10222e;--accent:#0e7cc4;--red:#d63a2f;--blue:#1c5fd6;--panel:rgba(10,28,40,.82)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0a1a26;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#fff}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;left:0;right:0;top:0;display:flex;justify-content:center;pointer-events:none;z-index:5}
+.scorebar{margin-top:8px;background:var(--panel);border-radius:14px;padding:8px 14px;display:flex;gap:14px;align-items:center;font-size:15px}
+.team{display:flex;align-items:center;gap:6px;font-weight:700}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid #fff}
+.dot.r{background:var(--red)}.dot.b{background:var(--blue)}
+.stones{letter-spacing:2px;font-size:12px}
+.hammer{font-size:12px;background:#f5b921;color:#231a00;border-radius:8px;padding:1px 6px;font-weight:700;visibility:hidden}
+#msg{position:fixed;top:64px;left:0;right:0;text-align:center;font-size:17px;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.7);z-index:5;pointer-events:none;padding:0 16px}
+#gauge{position:fixed;right:12px;top:50%;transform:translateY(-50%);width:36px;height:46vh;z-index:5;pointer-events:none}
+#gauge .track{position:absolute;inset:0;border-radius:10px;overflow:hidden;border:2px solid rgba(255,255,255,.75);background:rgba(0,0,0,.35)}
+#gauge .zone{position:absolute;left:0;right:0;font-size:10px;text-align:center;color:#fff;text-shadow:0 1px 3px #000}
+#powerFill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(to top,#35c759,#f5b921 62%,#e5484d);height:60%}
+#powerMark{position:absolute;left:-4px;right:-4px;height:3px;background:#fff;box-shadow:0 1px 4px #000}
+#gaugeLabel{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:700;text-shadow:0 1px 4px #000;white-space:nowrap}
+#sweepWrap{position:fixed;left:50%;transform:translateX(-50%);bottom:124px;width:min(320px,70vw);z-index:5;display:none;text-align:center;font-size:13px;font-weight:700;text-shadow:0 1px 4px #000}
+#sweepBar{height:12px;border:2px solid rgba(255,255,255,.8);border-radius:8px;overflow:hidden;background:rgba(0,0,0,.4);margin-top:4px}
+#sweepFill{height:100%;width:100%;background:#7fd4ff}
+.controls{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+button,select{font:inherit;font-size:15px;border:0;border-radius:12px;padding:10px 14px;min-height:44px;background:rgba(255,255,255,.92);color:var(--ink);font-weight:700;cursor:pointer}
+button:active{transform:scale(.97)}
+button.sel{background:var(--accent);color:#fff}
+#bigBtn{background:var(--red);color:#fff;font-size:20px;padding:16px 34px;border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,.45);user-select:none;-webkit-user-select:none;touch-action:none}
+#bigBtn.sweep{background:var(--accent)}
+#bigBtn:disabled{opacity:.45}
+.small{font-size:13px;padding:8px 10px;min-height:40px}
+.overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(6,18,28,.72);padding:16px}
+.card{background:#fff;color:var(--ink);border-radius:18px;max-width:520px;width:100%;padding:22px;max-height:92vh;overflow:auto}
+.card h1{margin:0 0 4px;font-size:26px}
+.card h2{margin:14px 0 6px;font-size:17px}
+.card p,.card li{font-size:15px;line-height:1.55}
+.card ul{margin:6px 0;padding-left:20px}
+.card .go{width:100%;background:var(--accent);color:#fff;font-size:18px;padding:14px;margin-top:14px}
+.hidden{display:none!important}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4}
+@media (max-width:480px){.scorebar{gap:8px;font-size:13px;padding:7px 10px}#msg{font-size:15px;top:58px}#gauge{height:38vh;right:8px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="flash"></div>
+<div class="hud"><div class="scorebar">
+  <span class="team"><span class="dot r"></span>你 <span id="scoreR">0</span><span class="hammer" id="hammerR">后手</span></span>
+  <span id="endLabel">第1/3局</span>
+  <span class="team"><span class="hammer" id="hammerB">后手</span><span id="scoreB">0</span> AI<span class="dot b"></span></span>
+  <span class="stones" id="stonesLeft"></span>
+</div></div>
+<div id="msg"></div>
+<div id="gauge"><div id="gaugeLabel">力度</div><div class="track">
+  <div id="powerFill"></div>
+  <div class="zone" style="bottom:4%">守壶</div>
+  <div class="zone" style="bottom:52%">进营</div>
+  <div class="zone" style="bottom:88%">清壶</div>
+  <div id="powerMark"></div>
+</div></div>
+<div id="sweepWrap">扫冰预算<div id="sweepBar"><div id="sweepFill"></div></div></div>
+<div class="controls">
+  <div class="row" id="spinRow">
+    <button data-spin="-1">↩ 左旋</button><button data-spin="0" class="sel">直行</button><button data-spin="1">右旋 ↪</button>
+    <select id="diff" aria-label="难度"><option value="easy">AI 简单</option><option value="normal" selected>AI 普通</option><option value="hard">AI 困难</option></select>
+  </div>
+  <div class="row">
+    <button class="small" id="fastBtn">快进 ×2.5</button>
+    <button id="bigBtn">按住推壶</button>
+    <button class="small" id="restartBtn">重开</button>
+  </div>
+</div>
+<div class="overlay" id="intro"><div class="card">
+  <h1>第一人称冰壶</h1>
+  <p>你就是投壶的人：手握壶把，推着壶滑出去，松手出手。3局定胜负，每局你和AI各投4壶，轮流投，后手投最后一壶。</p>
+  <h2>怎么投</h2>
+  <ul>
+    <li><b>拖动屏幕</b>：左右调方向（虚线是预计路线），上下调力度（右边力度条：守壶 / 进营 / 清壶）。</li>
+    <li><b>选旋转</b>：左旋、直行、右旋。带旋的壶滑行时会慢慢拐弯，越慢拐得越少。</li>
+    <li><b>按住「推壶」</b>：你推着壶往前滑，<b>松手</b>出手。按太久会自动出手。</li>
+    <li><b>扫冰</b>：壶滑行时按住扫冰按钮，刷子在壶前刷，壶滑得更远、线路更直。每壶只有2秒扫冰预算。</li>
+  </ul>
+  <h2>规则</h2>
+  <ul>
+    <li>壶必须越过<b>前掷线</b>（红线），没过就移除；滑出边线或底线也移除。</li>
+    <li>可以撞壶：把对方的壶撞出圆垒（清壶），或停在营前挡路（守壶）。</li>
+    <li>一局投完，只有<b>离圆心最近的壶</b>那一方得分：营内每只比对方最好的壶更靠近圆心的己方壶记1分。</li>
+    <li>输掉一局的一方下一局拿后手。3局总分高者赢。</li>
+  </ul>
+  <button class="go" id="startBtn">开始比赛</button>
+</div></div>
+<div class="overlay hidden" id="result"><div class="card">
+  <h1 id="resultTitle"></h1><p id="resultText"></p>
+  <button class="go" id="resultBtn">继续</button>
+</div></div>
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.min.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ===== 常量：真实冰壶比例缩小 + 街机节奏（数值怎么来写在这里） =====
+const SHEET_W=6.4, HOUSE_Z=34, HOG_Z=23.5, BACK_Z=37.6;
+const RING_R=[2.56,1.71,0.85];       // 12/8/4英尺圈半径（真实1.83/1.22/0.61 ×1.4）
+const STONE_R=0.32;
+const FRICTION=1.05;                  // 摩擦减速度 m/s²（真实约0.1，放大换节奏）
+const SWEEP_FRICTION=0.55;            // 扫冰摩擦×0.55 滑更远
+const SWEEP_CURL=0.35;                // 扫冰旋线×0.35 线更直
+const CURL_K=0.0016;                  // 旋线侧向加速度=CURL_K×速度²，越慢漂移越小
+const RESTITUTION=0.92;               // 等重弹性碰撞
+const STONES_PER_END=4, ENDS=3, TIME_SCALE=1.55;
+const params=new URLSearchParams(location.search);
+
+// ===== 渲染器/场景（threejs-scene-setup 技能：import map、像素比封顶、setAnimationLoop） =====
+const canvas=document.querySelector('#c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0d2233);
+scene.fog=new THREE.Fog(0x0d2233,44,100);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.05,170);
+Object.assign(window,{renderer,scene,camera});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+// ===== 灯光 =====
+scene.add(new THREE.HemisphereLight(0xdff2ff,0x2a3d4a,0.72));
+const sun=new THREE.DirectionalLight(0xffffff,1.35);
+sun.position.set(6,16,12);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-14,right:14,top:48,bottom:-8,far:65});
+scene.add(sun);
+for(const z of[4,16,28,38]){
+  const p=new THREE.PointLight(0xbfe3ff,240,36,1.9);p.position.set(0,9,z);scene.add(p);
+  const lamp=new THREE.Mesh(new THREE.BoxGeometry(4.8,0.16,0.7),new THREE.MeshBasicMaterial({color:0xeaf7ff}));
+  lamp.position.set(0,9.2,z);scene.add(lamp);
+  const bar=new THREE.Mesh(new THREE.BoxGeometry(5.6,0.12,0.12),new THREE.MeshStandardMaterial({color:0x33424e}));
+  bar.position.set(0,9.5,z);scene.add(bar);
+}
+
+// ===== 冰面 Canvas 纹理：冰纹+线条+圆垒 =====
+function iceTexture(){
+  const W=512,H=2048,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const g=cv.getContext('2d'),zMin=-5,zMax=41,px=W/SHEET_W,pz=H/(zMax-zMin);
+  const X=x=>(x+SHEET_W/2)*px,Z=z=>(z-zMin)*pz; // canvas顶=zMin(flipY后对应冰道近端)
+  const grad=g.createLinearGradient(0,0,W,0);
+  grad.addColorStop(0,'#a8d2ea');grad.addColorStop(.5,'#dceef9');grad.addColorStop(1,'#a8d2ea');
+  g.fillStyle=grad;g.fillRect(0,0,W,H);
+  for(let i=0;i<2800;i++){
+    g.strokeStyle=`rgba(255,255,255,${0.05+Math.random()*0.16})`;g.lineWidth=1;
+    const x=Math.random()*W,y=Math.random()*H,l=6+Math.random()*44;
+    g.beginPath();g.moveTo(x,y);g.lineTo(x+(Math.random()-.5)*6,y+l);g.stroke();
+  }
+  for(let i=0;i<1000;i++){g.fillStyle=`rgba(140,190,225,${Math.random()*0.25})`;g.fillRect(Math.random()*W,Math.random()*H,2,2);}
+  const line=(z,c,w)=>{g.fillStyle=c;g.fillRect(0,Z(z)-w/2,W,w);};
+  g.fillStyle='#2b6cb0';g.fillRect(6,0,5,H);g.fillRect(W-11,0,5,H);
+  g.fillStyle='rgba(43,108,176,.5)';g.fillRect(W/2-2,0,4,H);
+  line(HOG_Z,'#d63a2f',15);line(BACK_Z,'#2b6cb0',8);
+  line(HOUSE_Z,'rgba(43,108,176,.85)',5);line(2,'rgba(43,108,176,.85)',5);
+  const ring=(r,c)=>{g.fillStyle=c;g.beginPath();g.ellipse(X(0),Z(HOUSE_Z),r*px,r*pz,0,0,Math.PI*2);g.fill();};
+  ring(RING_R[0],'#2b6cb0');ring(RING_R[0]-0.42,'#eef9ff');
+  ring(RING_R[1],'#ffffff');ring(RING_R[1]-0.42,'#e8f4fc');
+  ring(RING_R[2],'#d63a2f');ring(0.22,'#ffffff');
+  g.fillStyle='#22303c';g.fillRect(X(-0.3),Z(0.55),0.6*px,0.55*pz); // 起蹬器
+  const tex=new THREE.CanvasTexture(cv);tex.anisotropy=8;tex.colorSpace=THREE.SRGBColorSpace;return tex;
+}
+const ice=new THREE.Mesh(new THREE.PlaneGeometry(SHEET_W,46),
+  new THREE.MeshStandardMaterial({map:iceTexture(),color:0xcfe2ee,roughness:0.3,metalness:0.05}));
+ice.rotation.x=-Math.PI/2;ice.position.z=18;ice.receiveShadow=true;scene.add(ice);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(100,120),
+  new THREE.MeshStandardMaterial({color:0x16303f,roughness:0.95}));
+floor.rotation.x=-Math.PI/2;floor.position.set(0,-0.06,18);floor.receiveShadow=true;scene.add(floor);
+
+// ===== 冰场环境：挡板广告牌 / 看台观众 / 计分牌 =====
+const adColors=[0x0e7cc4,0xd63a2f,0x123a52,0xf5b921,0x1c8a5a,0xffffff];
+for(const side of[-1,1]){
+  for(let i=0;i<11;i++){
+    const board=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.85,4.1),
+      new THREE.MeshStandardMaterial({color:adColors[i%adColors.length],roughness:0.6}));
+    board.position.set(side*(SHEET_W/2+0.55),0.43,-3+i*4.15);
+    board.castShadow=true;board.receiveShadow=true;scene.add(board);
+  }
+  // 看台阶梯
+  for(let r=0;r<5;r++){
+    const step=new THREE.Mesh(new THREE.BoxGeometry(1.15,0.55,46),
+      new THREE.MeshStandardMaterial({color:r%2?0x1d3a4d:0x24455c,roughness:0.9}));
+    step.position.set(side*(SHEET_W/2+2.1+r*1.12),0.5+r*0.62,18);
+    step.receiveShadow=true;scene.add(step);
+  }
+}
+{ // 观众：InstancedMesh 小人点缀
+  const geo=new THREE.CapsuleGeometry(0.16,0.34,3,8);
+  const mat=new THREE.MeshStandardMaterial({roughness:0.85});
+  const crowd=new THREE.InstancedMesh(geo,mat,420);
+  const m=new THREE.Matrix4(),col=new THREE.Color();
+  const palette=[0xe8b04b,0x7fb3d5,0xec7063,0xa9dfbf,0xf5cba7,0xd2b4de,0xf9e79f,0xaed6f1];
+  let idx=0;
+  for(const side of[-1,1])for(let r=0;r<5;r++)for(let i=0;i<42;i++){
+    if(Math.random()<0.22)continue;
+    m.makeTranslation(side*(SHEET_W/2+2.1+r*1.12)+(Math.random()-.5)*0.5,
+      1.15+r*0.62,-3+Math.random()*43);
+    crowd.setMatrixAt(idx,m);
+    crowd.setColorAt(idx,col.setHex(palette[(Math.random()*palette.length)|0]));
+    idx++;
+  }
+  crowd.count=idx;scene.add(crowd);
+}
+// 远端计分牌（Canvas 动态更新）
+const boardCv=document.createElement('canvas');boardCv.width=512;boardCv.height=192;
+const boardTex=new THREE.CanvasTexture(boardCv);boardTex.colorSpace=THREE.SRGBColorSpace;
+const scoreboard=new THREE.Mesh(new THREE.PlaneGeometry(7.5,2.8),
+  new THREE.MeshBasicMaterial({map:boardTex}));
+scoreboard.position.set(0,4.6,42.5);scoreboard.rotation.y=Math.PI;scene.add(scoreboard);
+const boardFrame=new THREE.Mesh(new THREE.BoxGeometry(7.9,3.2,0.25),
+  new THREE.MeshStandardMaterial({color:0x10222e}));
+boardFrame.position.set(0,4.6,42.68);scene.add(boardFrame);
+function drawBoard(r,b,end){
+  const g=boardCv.getContext('2d');
+  g.fillStyle='#0a1c2a';g.fillRect(0,0,512,192);
+  g.fillStyle='#f5b921';g.font='bold 34px sans-serif';g.textAlign='center';
+  g.fillText('冰 壶 决 赛',256,46);
+  g.font='bold 76px sans-serif';
+  g.fillStyle='#ff6b5e';g.fillText(String(r),130,140);
+  g.fillStyle='#fff';g.font='bold 40px sans-serif';g.fillText(':',256,132);
+  g.fillStyle='#6db3ff';g.font='bold 76px sans-serif';g.fillText(String(b),382,140);
+  g.fillStyle='#cfe9f7';g.font='24px sans-serif';
+  g.fillText('你        第'+end+'局        AI',256,178);
+  boardTex.needsUpdate=true;
+}
+
+// ===== 冰壶模型 =====
+function makeStoneMesh(team){
+  const grp=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(STONE_R*0.92,STONE_R,0.24,36),
+    new THREE.MeshStandardMaterial({color:0xb9c4cc,roughness:0.28,metalness:0.12}));
+  body.position.y=0.12;body.castShadow=true;grp.add(body);
+  const band=new THREE.Mesh(new THREE.CylinderGeometry(STONE_R*1.005,STONE_R*1.005,0.07,36),
+    new THREE.MeshStandardMaterial({color:0x5d6b74,roughness:0.4}));
+  band.position.y=0.1;grp.add(band);
+  const top=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.24,0.09,28),
+    new THREE.MeshStandardMaterial({color:team===0?0xd63a2f:0x1c5fd6,roughness:0.35}));
+  top.position.y=0.28;top.castShadow=true;grp.add(top);
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,0.14,12),
+    new THREE.MeshStandardMaterial({color:0x2b2b2b,roughness:0.4}));
+  post.position.set(0,0.38,-0.1);grp.add(post);
+  const handle=new THREE.Mesh(new THREE.TorusGeometry(0.13,0.032,10,24,Math.PI),
+    new THREE.MeshStandardMaterial({color:0x1f1f1f,roughness:0.35}));
+  handle.position.set(0,0.42,-0.1);handle.rotation.z=0;handle.castShadow=true;grp.add(handle);
+  const grip=new THREE.Mesh(new THREE.CylinderGeometry(0.038,0.038,0.26,12),
+    new THREE.MeshStandardMaterial({color:0x1f1f1f,roughness:0.35}));
+  grip.rotation.z=Math.PI/2;grip.position.set(0,0.55,-0.1);grp.add(grip);
+  scene.add(grp);
+  return grp;
+}
+
+// ===== 第一人称手臂+手（握把手，画面下方） =====
+function makeArm(sleeveColor){
+  const grp=new THREE.Group();
+  const sleeve=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.115,0.85,16),
+    new THREE.MeshStandardMaterial({color:sleeveColor,roughness:0.8}));
+  sleeve.castShadow=true;grp.add(sleeve);
+  const cuff=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.09,16),
+    new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.8}));
+  cuff.position.y=0.42;grp.add(cuff);
+  const hand=new THREE.Mesh(new THREE.SphereGeometry(0.095,18,14),
+    new THREE.MeshStandardMaterial({color:0xe8b48c,roughness:0.65}));
+  hand.scale.set(1,0.82,1.25);hand.position.y=0.55;hand.castShadow=true;grp.add(hand);
+  for(let i=0;i<4;i++){ // 手指包住把手
+    const f=new THREE.Mesh(new THREE.CapsuleGeometry(0.026,0.07,3,8),
+      new THREE.MeshStandardMaterial({color:0xe8b48c,roughness:0.65}));
+    f.position.set(-0.075+i*0.05,0.58,0.07);f.rotation.x=1.15;grp.add(f);
+  }
+  const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(0.028,0.07,3,8),
+    new THREE.MeshStandardMaterial({color:0xe8b48c,roughness:0.65}));
+  thumb.position.set(0.1,0.52,0.03);thumb.rotation.z=-0.8;grp.add(thumb);
+  scene.add(grp);
+  return grp;
+}
+const armPlayer=makeArm(0xd63a2f), armAI=makeArm(0x1c5fd6);
+armAI.visible=false;
+// 把手臂摆到壶把手上：手在把手处，前臂斜向画面下方
+const _armDir=new THREE.Vector3(),_up=new THREE.Vector3(0,1,0);
+function poseArm(arm,x,z,lift=0,side=1){
+  arm.visible=true;
+  // 手握把手(x,0.55,z-0.1)，前臂斜向画面下方伸向镜头
+  _armDir.set(-0.3*side,0.58,0.76).normalize();
+  arm.quaternion.setFromUnitVectors(_up,_armDir);
+  arm.position.set(x-_armDir.x*0.55,0.55+lift-_armDir.y*0.55,z-0.1-_armDir.z*0.55);
+}
+
+// ===== 扫冰刷子 + 冰雾粒子 =====
+const brush=new THREE.Group();
+{
+  const head=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.09,0.16),
+    new THREE.MeshStandardMaterial({color:0xf5b921,roughness:0.5}));
+  head.castShadow=true;brush.add(head);
+  const bristle=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.07,0.14),
+    new THREE.MeshStandardMaterial({color:0x33424e,roughness:0.95}));
+  bristle.position.y=-0.07;brush.add(bristle);
+  const stick=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,1.5,10),
+    new THREE.MeshStandardMaterial({color:0x8a5a33,roughness:0.7}));
+  stick.position.set(0,0.45,-0.55);stick.rotation.x=0.95;stick.scale.y=0.78;brush.add(stick);
+  brush.visible=false;scene.add(brush);
+}
+const MIST_N=260;
+const mistPos=new Float32Array(MIST_N*3),mistVel=new Float32Array(MIST_N*3),mistLife=new Float32Array(MIST_N);
+const mistGeo=new THREE.BufferGeometry();
+mistGeo.setAttribute('position',new THREE.BufferAttribute(mistPos,3));
+const mist=new THREE.Points(mistGeo,new THREE.PointsMaterial({
+  color:0xffffff,size:0.09,transparent:true,opacity:0.75,depthWrite:false}));
+mist.frustumCulled=false;scene.add(mist);
+let mistIdx=0;
+function spawnMist(x,z,n=6){
+  for(let i=0;i<n;i++){
+    const k=mistIdx=(mistIdx+1)%MIST_N;
+    mistPos[k*3]=x+(Math.random()-.5)*0.55;mistPos[k*3+1]=0.06;mistPos[k*3+2]=z+(Math.random()-.5)*0.2;
+    mistVel[k*3]=(Math.random()-.5)*1.4;mistVel[k*3+1]=0.7+Math.random()*0.9;mistVel[k*3+2]=(Math.random()-.5)*1.4;
+    mistLife[k]=0.55+Math.random()*0.3;
+  }
+}
+function updateMist(dt){
+  for(let k=0;k<MIST_N;k++){
+    if(mistLife[k]<=0){mistPos[k*3+1]=-5;continue;}
+    mistLife[k]-=dt;
+    mistPos[k*3]+=mistVel[k*3]*dt;mistPos[k*3+1]+=mistVel[k*3+1]*dt;mistPos[k*3+2]+=mistVel[k*3+2]*dt;
+    mistVel[k*3+1]-=1.6*dt;
+  }
+  mistGeo.attributes.position.needsUpdate=true;
+}
+// 碰撞闪光
+const flashSprite=new THREE.Sprite(new THREE.SpriteMaterial({
+  color:0xfff2b0,transparent:true,opacity:0,depthWrite:false}));
+flashSprite.scale.set(1.1,1.1,1);scene.add(flashSprite);
+
+// ===== 音效（WebAudio 合成：滑行噪声/碰撞/扫冰/得分） =====
+let AC=null,slideGain=null,slideFilter=null;
+function audioInit(){
+  if(AC)return;
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    const len=AC.sampleRate*1.5,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;
+    slideFilter=AC.createBiquadFilter();slideFilter.type='bandpass';slideFilter.frequency.value=420;slideFilter.Q.value=0.7;
+    slideGain=AC.createGain();slideGain.gain.value=0;
+    src.connect(slideFilter).connect(slideGain).connect(AC.destination);src.start();
+  }catch(e){}
+}
+function clack(vol){
+  if(!AC)return;
+  const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
+  o.type='triangle';o.frequency.setValueAtTime(1900,t);
+  o.frequency.exponentialRampToValueAtTime(620,t+0.09);
+  g.gain.setValueAtTime(Math.min(0.5,vol),t);
+  g.gain.exponentialRampToValueAtTime(0.001,t+0.13);
+  o.connect(g).connect(AC.destination);o.start(t);o.stop(t+0.14);
+}
+function beep(freq,dur=0.14,vol=0.16,type='sine'){
+  if(!AC)return;
+  const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g).connect(AC.destination);o.start(t);o.stop(t+dur+0.02);
+}
+function cheer(){
+  if(!AC)return;
+  [523,659,784].forEach((f,i)=>setTimeout(()=>beep(f,0.22,0.15,'triangle'),i*110));
+}
+
+// ===== 物理：纯状态，网格只是视图（技能要求） =====
+function stepStone(s,dt,sweeping){
+  const sp=Math.hypot(s.vx,s.vz);
+  if(sp<=0)return;
+  const fr=FRICTION*(sweeping?SWEEP_FRICTION:1);
+  const vx0=s.vx,vz0=s.vz; // 步前速度，位置用平均速度积分（梯形），落点不随步长漂移
+  // 旋线：侧向加速度与速度²成正比，方向垂直于速度
+  const curl=s.spin*CURL_K*sp*sp*(sweeping?SWEEP_CURL:1);
+  const px=-s.vz/sp,pz=s.vx/sp;
+  s.vx+=px*curl*dt;s.vz+=pz*curl*dt;
+  const nsp=Math.max(0,Math.hypot(s.vx,s.vz)-fr*dt);
+  const cur=Math.hypot(s.vx,s.vz)||1;
+  s.vx*=nsp/cur;s.vz*=nsp/cur;
+  const h=Math.min(dt,sp/fr); // 本步内实际运动时间（停下后不再前进）
+  s.x+=(vx0+s.vx)*0.5*h;s.z+=(vz0+s.vz)*0.5*h;
+  s.angle+=s.spin*dt*1.4;
+}
+function collide(a,b,onHit){
+  const dx=b.x-a.x,dz=b.z-a.z,d2=dx*dx+dz*dz,min=STONE_R*2;
+  if(d2>=min*min)return;
+  const d=Math.sqrt(d2);
+  const nx=d>0?dx/d:1,nz=d>0?dz/d:0,overlap=(min-d)/2; // 完全重合时用固定法线分离
+  a.x-=nx*overlap;a.z-=nz*overlap;b.x+=nx*overlap;b.z+=nz*overlap;
+  const rvx=b.vx-a.vx,rvz=b.vz-a.vz,rel=rvx*nx+rvz*nz;
+  if(rel>=0)return;
+  const imp=-(1+RESTITUTION)*rel/2; // 等重
+  a.vx-=imp*nx;a.vz-=imp*nz;b.vx+=imp*nx;b.vz+=imp*nz;
+  a.touched=b.touched=true;
+  if(onHit)onHit(Math.abs(rel),(a.x+b.x)/2,(a.z+b.z)/2);
+}
+function scoreEnd(stones){
+  const inHouse=stones.filter(s=>!s.removed&&Math.hypot(s.x,s.z-HOUSE_Z)<=RING_R[0]+STONE_R)
+    .map(s=>({team:s.team,d:Math.hypot(s.x,s.z-HOUSE_Z)}));
+  if(!inHouse.length)return[0,0];
+  // 得分=比对方最近壶更近的壶数；双方最近壶等距则都不得分（防等距时按顺序误判）
+  const best=[Infinity,Infinity];
+  for(const s of inHouse)best[s.team]=Math.min(best[s.team],s.d);
+  const EPS=1e-6;
+  return [0,1].map(t=>inHouse.filter(s=>s.team===t&&s.d<best[1-t]-EPS).length);
+}
+function simulatePath(x,z,angle,power,spin){
+  const v=3.6+7.6*power;
+  const s={x,z,vx:Math.sin(angle)*v,vz:Math.cos(angle)*v,spin,angle:0};
+  const pts=[];
+  const maxSteps=Math.ceil(v/FRICTION*60)+10; // 按初速算够步数，停下前不截断预测
+  for(let i=0;i<maxSteps;i++){
+    stepStone(s,1/60,false);
+    if(i%7===0)pts.push(new THREE.Vector3(s.x,0.06,s.z));
+    if(Math.hypot(s.vx,s.vz)<0.05||s.z>BACK_Z+1||Math.abs(s.x)>SHEET_W/2)break;
+  }
+  pts.push(new THREE.Vector3(s.x,0.06,s.z));
+  return{pts,end:s};
+}
+
+// ===== 游戏状态 =====
+const $=id=>document.getElementById(id);
+const G={
+  phase:'intro', // intro|aim|deliver|slide|aiWait|aiDeliver|endResult|over
+  end:1,scores:[0,0],hammer:0,turnIdx:0,order:[],
+  stones:[],active:null,aimAngle:0,power:0.62,spin:0,
+  sweepBudget:2,sweeping:false,fast:false,trauma:0,hitStop:0,
+  deliverT:0,aiTimer:0,aiShot:null,started:false,shakeSeed:Math.random()*10,
+};
+function buildOrder(){
+  // 后手最后投：先手方先投，交替
+  const first=1-G.hammer;G.order=[];
+  for(let i=0;i<STONES_PER_END;i++){G.order.push(first);G.order.push(G.hammer);}
+}
+function stonesLeft(team){
+  const thrown=G.order.slice(0,G.turnIdx).filter(t=>t===team).length;
+  return STONES_PER_END-thrown;
+}
+function updateHUD(){
+  $('scoreR').textContent=G.scores[0];$('scoreB').textContent=G.scores[1];
+  $('endLabel').textContent='第'+G.end+'/'+ENDS+'局';
+  $('hammerR').style.visibility=G.hammer===0?'visible':'hidden';
+  $('hammerB').style.visibility=G.hammer===1?'visible':'hidden';
+  $('stonesLeft').textContent='红'+'●'.repeat(Math.max(0,stonesLeft(0)))+' 蓝'+'●'.repeat(Math.max(0,stonesLeft(1)));
+  $('powerFill').style.height=(G.power*100)+'%';
+  $('powerMark').style.bottom='calc('+(G.power*100)+'% - 1px)';
+  drawBoard(G.scores[0],G.scores[1],G.end);
+}
+function msg(t){$('msg').textContent=t;}
+
+// 瞄准虚线
+const aimLine=new THREE.Line(new THREE.BufferGeometry(),
+  new THREE.LineDashedMaterial({color:0xff9f1a,dashSize:0.45,gapSize:0.3,transparent:true,opacity:0.9}));
+aimLine.frustumCulled=false;scene.add(aimLine);
+const aimTarget=new THREE.Mesh(new THREE.RingGeometry(0.3,0.4,28),
+  new THREE.MeshBasicMaterial({color:0xf5b921,side:THREE.DoubleSide,transparent:true,opacity:0.95}));
+aimTarget.rotation.x=-Math.PI/2;aimTarget.position.y=0.05;scene.add(aimTarget);
+function refreshAim(){
+  const{pts,end}=simulatePath(0,2,G.aimAngle,G.power,G.spin);
+  aimLine.geometry.dispose();
+  aimLine.geometry=new THREE.BufferGeometry().setFromPoints(pts);
+  aimLine.computeLineDistances();
+  aimTarget.position.set(end.x,0.05,end.z);
+  const d=Math.hypot(end.x,end.z-HOUSE_Z);
+  aimTarget.material.color.setHex(d<=RING_R[0]?0x35c759:(end.z<HOG_Z?0xe5484d:0xf5b921));
+  updateHUD();
+}
+
+// 当前待投壶（瞄准/推壶阶段显示在手下）
+let pendingMesh=null;
+function ensurePending(team){
+  if(pendingMesh)scene.remove(pendingMesh);
+  pendingMesh=makeStoneMesh(team);
+  pendingMesh.position.set(0,0,2);
+}
+function startTurn(){
+  if(G.turnIdx>=G.order.length)return finishEnd();
+  const team=G.order[G.turnIdx];
+  G.sweepBudget=2;G.sweeping=false;
+  $('sweepWrap').style.display='none';
+  if(team===0){
+    G.phase='aim';G.aimAngle=0;G.power=0.62;G.spin=0;
+    document.querySelectorAll('#spinRow button').forEach(b=>b.classList.toggle('sel',b.dataset.spin==='0'));
+    ensurePending(0);armAI.visible=false;poseArm(armPlayer,0,2);
+    aimLine.visible=aimTarget.visible=true;
+    const b=$('bigBtn');b.textContent='按住推壶';b.className='';b.disabled=false;
+    msg('你的壶：拖动瞄准，按住推壶，松手出手');
+    refreshAim();
+  }else{
+    G.phase='aiWait';G.aiTimer=0.6; // AI 600ms 出手
+    ensurePending(1);armPlayer.visible=false;poseArm(armAI,0,2,0,-1);
+    aimLine.visible=aimTarget.visible=false;
+    const b=$('bigBtn');b.textContent='AI 投壶中…';b.className='';b.disabled=true;
+    msg('AI 投壶');
+  }
+  updateHUD();
+}
+function launch(team,angle,power,spin,fromZ){
+  const v=3.6+7.6*power;
+  const s={team,x:0,z:fromZ,vx:Math.sin(angle)*v,vz:Math.cos(angle)*v,spin,
+    angle:0,removed:false,touched:false,mesh:pendingMesh};
+  pendingMesh=null;
+  G.stones.push(s);G.active=s;G.phase='slide';
+  aimLine.visible=aimTarget.visible=false;
+  beep(330,0.1,0.1,'triangle');
+  if(team===0){
+    const b=$('bigBtn');b.textContent='按住扫冰';b.className='sweep';b.disabled=false;
+    $('sweepWrap').style.display='block';
+    msg('按住扫冰：滑更远、线更直（2秒预算）');
+  }else{
+    $('bigBtn').textContent='AI 滑行中…';
+  }
+}
+const RELEASE_Z=4.1; // 实际出手点：起始 z=2 + 推程 2.1（瞄准/模拟/AI 统一按这个算）
+function pointSegDist(px,pz,x1,z1,x2,z2){
+  const dx=x2-x1,dz=z2-z1,L2=dx*dx+dz*dz||1;
+  const t=Math.max(0,Math.min(1,((px-x1)*dx+(pz-z1)*dz)/L2));
+  return Math.hypot(px-(x1+dx*t),pz-(z1+dz*t));
+}
+function aiChooseShot(){
+  const diff=$('diff').value;
+  const err={easy:0.055,normal:0.028,hard:0.012}[diff];
+  const powErr={easy:0.07,normal:0.038,hard:0.016}[diff];
+  const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)/1.5;
+  // 玩家有头壶在营内 -> 清壶；否则拉壶进营
+  const playerIn=G.stones.filter(s=>s.team===0&&!s.removed&&Math.hypot(s.x,s.z-HOUSE_Z)<=RING_R[0]+STONE_R)
+    .sort((a,b)=>Math.hypot(a.x,a.z-HOUSE_Z)-Math.hypot(b.x,b.z-HOUSE_Z));
+  const aiBest=G.stones.filter(s=>s.team===1&&!s.removed)
+    .sort((a,b)=>Math.hypot(a.x,a.z-HOUSE_Z)-Math.hypot(b.x,b.z-HOUSE_Z))[0];
+  const playerShot=playerIn.length&&(!aiBest||Math.hypot(playerIn[0].x,playerIn[0].z-HOUSE_Z)<Math.hypot(aiBest.x,aiBest.z-HOUSE_Z));
+  if(playerShot&&Math.random()<0.85){
+    const t=playerIn[0];
+    // 路径被其他壶挡住就不直清，改走下面的拉壶
+    const blocked=G.stones.some(s=>!s.removed&&s!==t&&
+      pointSegDist(s.x,s.z,0,RELEASE_Z,t.x,t.z)<STONE_R*2+0.02);
+    if(!blocked)return{angle:Math.atan2(t.x,t.z-RELEASE_Z)+gauss()*err,power:0.93+gauss()*powErr,spin:0,kind:'清壶'};
+  }
+  const spin=[-1,0,1][(Math.random()*3)|0];
+  // 拉壶：目标圆心附近，旋线补偿反向瞄准；力度从实际出手点模拟搜索，落点对准目标
+  const targetX=gauss()*0.5-spin*0.7;
+  const angle=Math.atan2(targetX,HOUSE_Z-RELEASE_Z)+gauss()*err;
+  let bestP=0.62,bestD=Infinity;
+  for(let p=0.34;p<=0.96;p+=0.04){
+    const e=simulatePath(0,RELEASE_Z,angle,p,spin).end;
+    const d=Math.hypot(e.x-targetX,e.z-HOUSE_Z);
+    if(d<bestD){bestD=d;bestP=p;}
+  }
+  return{angle,power:bestP+gauss()*powErr,spin,kind:'拉壶'};
+}
+function finishSlide(){
+  const s=G.active;G.active=null;brush.visible=false;G.sweeping=false;
+  $('sweepWrap').style.display='none';
+  if(slideGain)slideGain.gain.value=0;
+  // 出界/没过前掷线移除
+  for(const st of G.stones){
+    if(st.removed)continue;
+    if(Math.abs(st.x)>SHEET_W/2+0.1||st.z>BACK_Z+0.35||st.z<-1){
+      st.removed=true;scene.remove(st.mesh);
+    }
+  }
+  if(s&&!s.removed&&s.z<HOG_Z&&!s.touched){
+    s.removed=true;scene.remove(s.mesh);
+    msg(s.team===0?'没过前掷线，这壶移除':'AI 没过前掷线，移除');
+  }
+  G.turnIdx++;
+  setTimeout(()=>{if(G.phase==='slide')startTurn();},G.fast?260:650);
+  G.phase='slide'; // 等待间隔，防重复触发
+  updateHUD();
+}
+function finishEnd(){
+  const pts=scoreEnd(G.stones);
+  G.scores[0]+=pts[0];G.scores[1]+=pts[1];
+  updateHUD();
+  const last=G.end>=ENDS;
+  if(pts[0]>0){cheer();}
+  $('resultTitle').textContent=last?'比赛结束':'第'+G.end+'局结束';
+  let text;
+  if(pts[0]===0&&pts[1]===0)text='本局营内无壶，双方不得分。';
+  else text=(pts[0]>0?'你':'AI')+' 本局得 '+Math.max(pts[0],pts[1])+' 分。';
+  text+=' 总分 你 '+G.scores[0]+' : '+G.scores[1]+' AI。';
+  if(last){
+    text+=G.scores[0]>G.scores[1]?' 你赢了！':(G.scores[0]<G.scores[1]?' AI 赢了，再来一局。':' 打平！');
+    $('resultBtn').textContent='再来一局';
+  }else{
+    text+=' 下一局'+(pts[0]>pts[1]?'AI':(pts[1]>pts[0]?'你':'后手不变方'))+'拿后手。';
+    $('resultBtn').textContent='下一局';
+  }
+  $('resultText').textContent=text;
+  G.phase=last?'over':'endResult';
+  G.nextHammer=pts[0]>pts[1]?1:(pts[1]>pts[0]?0:G.hammer);
+  $('result').classList.remove('hidden');
+  $('bigBtn').disabled=true;
+}
+function clearStones(){
+  for(const s of G.stones)scene.remove(s.mesh);
+  G.stones=[];G.active=null;
+  if(pendingMesh){scene.remove(pendingMesh);pendingMesh=null;}
+}
+function startMatch(){
+  clearStones();G.end=1;G.scores=[0,0];G.hammer=0;G.turnIdx=0;buildOrder();startTurn();
+}
+$('resultBtn').onclick=()=>{
+  $('result').classList.add('hidden');audioInit();
+  if(G.phase==='over')return startMatch();
+  G.end++;G.hammer=G.nextHammer;G.turnIdx=0;clearStones();buildOrder();startTurn();
+};
+$('startBtn').onclick=()=>{$('intro').classList.add('hidden');audioInit();G.started=true;startMatch();};
+$('restartBtn').onclick=()=>{audioInit();$('intro').classList.add('hidden');$('result').classList.add('hidden');G.started=true;startMatch();};
+$('fastBtn').onclick=e=>{G.fast=!G.fast;e.target.classList.toggle('sel',G.fast);};
+document.querySelectorAll('#spinRow button').forEach(b=>{
+  b.onclick=()=>{if(G.phase!=='aim')return;G.spin=+b.dataset.spin;
+    document.querySelectorAll('#spinRow button').forEach(x=>x.classList.toggle('sel',x===b));refreshAim();};
+});
+
+// ===== 输入：拖动瞄准（左右方向/上下力度），按住推壶/扫冰 =====
+let drag=null,aimDirty=false;
+canvas.addEventListener('pointerdown',e=>{
+  audioInit();
+  if(G.phase!=='aim'||drag)return;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,angle:G.aimAngle,power:G.power};
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId||G.phase!=='aim')return;
+  G.aimAngle=THREE.MathUtils.clamp(drag.angle+(e.clientX-drag.x)*0.00045,-0.14,0.14);
+  G.power=THREE.MathUtils.clamp(drag.power-(e.clientY-drag.y)*0.0022,0.08,1);
+  aimDirty=true; // 主循环每帧最多重算一次瞄准线，防高频重建几何体
+});
+canvas.addEventListener('pointerup',e=>{if(drag&&drag.id===e.pointerId)drag=null;});
+canvas.addEventListener('pointercancel',e=>{if(drag&&drag.id===e.pointerId)drag=null;});
+
+const bigBtn=$('bigBtn');
+let btnPointer=null;
+bigBtn.addEventListener('pointerdown',e=>{
+  e.preventDefault();audioInit();
+  if(btnPointer!==null)return; // 多指时只认第一根手指
+  btnPointer=e.pointerId;
+  try{bigBtn.setPointerCapture(e.pointerId);}catch(_){}
+  if(G.phase==='aim'){G.phase='deliver';G.deliverT=0;aimLine.visible=aimTarget.visible=false;msg('推…松手出手！');}
+  else if(G.phase==='slide'&&G.active&&G.active.team===0){G.sweeping=true;}
+});
+function bigRelease(){
+  if(G.phase==='deliver'){
+    // 出手点随推壶进度前移
+    launch(0,G.aimAngle,G.power,G.spin,2+Math.min(1,G.deliverT/0.85)*2.1);
+  }
+  G.sweeping=false;
+}
+bigBtn.addEventListener('pointerup',e=>{
+  if(btnPointer!==null&&e.pointerId!==btnPointer)return;
+  btnPointer=null;bigRelease();
+});
+bigBtn.addEventListener('pointercancel',e=>{
+  if(btnPointer!==null&&e.pointerId!==btnPointer)return;
+  btnPointer=null;G.sweeping=false;
+  if(G.phase==='deliver'){ // 系统手势打断不算出手，退回瞄准
+    G.phase='aim';aimLine.visible=aimTarget.visible=true;refreshAim();
+    msg('已取消，重新瞄准');
+  }
+});
+bigBtn.addEventListener('pointerleave',()=>{if(G.phase==='slide')G.sweeping=false;});
+
+// ===== 镜头：第一人称瞄准/推壶，滑行跟壶，结算看圆垒 =====
+const camPos=new THREE.Vector3(0,1.55,-1.6),camLook=new THREE.Vector3(0,0.2,20);
+function updateCamera(dt,t){
+  let tp,tl;
+  if(G.phase==='aim'||G.phase==='intro'){
+    tp=new THREE.Vector3(Math.sin(G.aimAngle)*2,1.68,-2.7);
+    tl=new THREE.Vector3(Math.sin(G.aimAngle)*16,0.1,20);
+  }else if(G.phase==='deliver'){
+    const k=Math.min(1,G.deliverT/0.85),z=2+k*2.1;
+    tp=new THREE.Vector3(Math.sin(G.aimAngle)*2,1.42-k*0.25,z-3.6);
+    tl=new THREE.Vector3(Math.sin(G.aimAngle)*14,0.05,z+16);
+  }else if(G.phase==='aiWait'||G.phase==='aiDeliver'){
+    const k=G.phase==='aiDeliver'?Math.min(1,G.deliverT/0.7):0,z=2+k*2.1;
+    tp=new THREE.Vector3(1.6,1.7,z-4.2);tl=new THREE.Vector3(0,0.1,z+15);
+  }else if(G.active){
+    const s=G.active,sp=Math.hypot(s.vx,s.vz);
+    const back=4.6+sp*0.22;
+    tp=new THREE.Vector3(s.x*0.72,2.1+sp*0.06,s.z-back);
+    tl=new THREE.Vector3(s.x,0.15,s.z+7);
+  }else{
+    tp=new THREE.Vector3(0,4.4,HOUSE_Z-11);tl=new THREE.Vector3(0,0,HOUSE_Z+1);
+  }
+  const lerpK=1-Math.pow(0.0018,dt); // 平滑跟随
+  camPos.lerp(tp,Math.min(1,lerpK*1.6));
+  camLook.lerp(tl,Math.min(1,lerpK*1.9));
+  camera.position.copy(camPos);
+  // game-feel 技能：trauma 衰减震屏（平方衰减+正弦噪声）
+  if(G.trauma>0){
+    const sh=G.trauma*G.trauma*0.14;
+    camera.position.x+=Math.sin(t*47+G.shakeSeed)*sh;
+    camera.position.y+=Math.cos(t*53+G.shakeSeed)*sh*0.7;
+    G.trauma=Math.max(0,G.trauma-dt*1.7);
+  }
+  camera.lookAt(camLook);
+  if(params.get('top')){camera.position.set(0,36,22);camera.lookAt(0,0,23);}
+}
+
+// ===== 主循环 =====
+const timer=new THREE.Timer();timer.connect(document);
+let elapsed=0;
+renderer.setAnimationLoop(()=>{
+  timer.update();
+  let dt=Math.min(Math.max(timer.getDelta(),0),0.05);
+  elapsed+=dt;
+  const scale=TIME_SCALE*(G.fast?2.5:1);
+  let sdt=dt*scale;
+  if(G.hitStop>0){G.hitStop-=dt;sdt*=0.12;} // 碰撞顿帧（真实时间衰减）
+  if(aimDirty){aimDirty=false;refreshAim();}
+
+  if(G.phase==='aim'&&pendingMesh){
+    pendingMesh.position.set(0,0,2);
+    poseArm(armPlayer,0,2,Math.sin(elapsed*2.2)*0.012);
+  }
+  if(G.phase==='deliver'){
+    G.deliverT+=dt;
+    const k=Math.min(1,G.deliverT/0.85),z=2+k*2.1;
+    if(pendingMesh)pendingMesh.position.set(0,0,z);
+    poseArm(armPlayer,0,z,-k*0.08);
+    if(G.deliverT>1.15)bigRelease(); // 按太久自动出手
+  }
+  if(G.phase==='aiWait'){
+    G.aiTimer-=dt*(G.fast?2.5:1); // 快进时 AI 等待同步缩短
+    if(pendingMesh)pendingMesh.position.set(0,0,2);
+    poseArm(armAI,0,2,Math.sin(elapsed*2.2)*0.012,-1);
+    if(G.aiTimer<=0){G.aiShot=aiChooseShot();G.phase='aiDeliver';G.deliverT=0;
+      msg('AI '+G.aiShot.kind+'…');}
+  }
+  if(G.phase==='aiDeliver'){
+    G.deliverT+=dt*(G.fast?2.5:1);
+    const k=Math.min(1,G.deliverT/0.7),z=2+k*2.1;
+    if(pendingMesh)pendingMesh.position.set(0,0,z);
+    poseArm(armAI,0,z,-k*0.08,-1);
+    if(k>=1)launch(1,G.aiShot.angle,G.aiShot.power,G.aiShot.spin,z);
+  }
+  if(G.phase==='slide'&&G.active){
+    const sweepingNow=G.sweeping&&G.active.team===0&&G.sweepBudget>0;
+    if(sweepingNow)G.sweepBudget=Math.max(0,G.sweepBudget-sdt/TIME_SCALE); // 按模拟时间扣，快进不白赚扫冰
+    $('sweepFill').style.width=(G.sweepBudget/2*100)+'%';
+    // 子步进物理，防穿透
+    const steps=4;
+    for(let i=0;i<steps;i++){
+      for(const s of G.stones){
+        if(s.removed)continue;
+        stepStone(s,sdt/steps,s===G.active&&sweepingNow);
+      }
+      for(let i2=0;i2<G.stones.length;i2++)for(let j=i2+1;j<G.stones.length;j++){
+        const a=G.stones[i2],b=G.stones[j];
+        if(a.removed||b.removed)continue;
+        collide(a,b,(impact,x,z)=>{
+          clack(0.12+impact*0.09);
+          flashSprite.position.set(x,0.45,z);
+          flashSprite.material.opacity=Math.min(0.95,0.35+impact*0.14);
+          G.trauma=Math.min(1,G.trauma+Math.min(0.55,impact*0.09));
+          if(impact>2.2)G.hitStop=0.05;
+          spawnMist(x,z,8);
+        });
+      }
+    }
+    // 刷子在壶前左右刷 + 冰雾
+    if(sweepingNow){
+      const s=G.active;
+      brush.visible=true;
+      brush.position.set(s.x+Math.sin(elapsed*26)*0.34,0.14,s.z+0.75);
+      brush.rotation.y=Math.sin(elapsed*26)*0.35;
+      spawnMist(s.x,s.z+0.6,3);
+      if(slideFilter)slideFilter.frequency.value=900;
+    }else{
+      brush.visible=false;
+      if(slideFilter)slideFilter.frequency.value=420;
+    }
+    const sp=Math.hypot(G.active.vx,G.active.vz);
+    if(slideGain)slideGain.gain.value=Math.min(0.16,sp*0.016);
+    const allSlow=G.stones.every(s=>s.removed||Math.hypot(s.vx,s.vz)<0.07);
+    if(allSlow&&sp<0.07)finishSlide();
+  }
+  // 手臂出手后收回
+  if(G.phase==='slide'){
+    const arm=G.active&&G.active.team===1?armAI:armPlayer;
+    arm.position.y+=dt*1.6;arm.position.z-=dt*2.2;
+    if(arm.position.y>2.4)arm.visible=false;
+  }
+  for(const s of G.stones){
+    if(s.removed)continue;
+    s.mesh.position.set(s.x,0,s.z);
+    s.mesh.rotation.y=s.angle;
+  }
+  flashSprite.material.opacity=Math.max(0,flashSprite.material.opacity-dt*4);
+  updateMist(dt);
+  updateCamera(dt,elapsed);
+  renderer.render(scene,camera);
+});
+
+// ===== 验证钩子：?demo=aim|slide 截图用，?test=1 逻辑自检 =====
+window.__game=G;
+if(params.get('top')){
+  $('intro').classList.add('hidden');G.started=true;startMatch();G.turnIdx=1;startTurn();
+  const demoStones=[[0,0.3,34.2],[0,1.1,33.4],[1,-0.7,34.8],[1,0.9,35.6],[0,-1.6,31.5],[1,2.2,30.2]];
+  for(const [team,x,z] of demoStones){
+    const m=makeStoneMesh(team);scene.add(m);
+    G.stones.push({team,x,z,vx:0,vz:0,spin:0,angle:0,removed:false,touched:true,mesh:m});
+  }
+}
+if(params.get('demo')){
+  $('intro').classList.add('hidden');G.started=true;startMatch();
+  G.turnIdx=1;startTurn(); // 跳到玩家回合截瞄准视角
+  G.power=0.66;G.spin=1;G.aimAngle=0.02;refreshAim();
+  if(params.get('demo')==='slide'){
+    launch(0,0.01,0.72,1,4.1);
+    G.active.x=0.4;G.active.z=17;G.active.vx=0.2;G.active.vz=5.2;
+    G.sweeping=true;G.sweepBudget=1.4;
+    camPos.set(0.3,2.4,11.5);camLook.set(0.4,0.1,24);
+  }
+}
+if(params.get('test')){
+  const out=[];
+  const draw=simulatePath(0,2,0,0.62,0);
+  out.push('drawEnd z='+draw.end.z.toFixed(2)+' (目标圆心'+HOUSE_Z+')');
+  const guard=simulatePath(0,2,0,0.42,0);
+  out.push('guardEnd z='+guard.end.z.toFixed(2)+' (前掷线'+HOG_Z+'后营前)');
+  const take=simulatePath(0,2,0,0.95,0);
+  out.push('takeoutEnd z='+take.end.z.toFixed(2)+' (应冲过圆心)');
+  const curlL=simulatePath(0,2,0,0.62,-1),curlR=simulatePath(0,2,0,0.62,1);
+  out.push('curlL x='+curlL.end.x.toFixed(2)+' curlR x='+curlR.end.x.toFixed(2));
+  const a={x:0,z:30,vx:0,vz:6,spin:0},b={x:0,z:30.7,vx:0,vz:0,spin:0};
+  for(let i=0;i<120;i++){stepStone(a,1/60,false);stepStone(b,1/60,false);collide(a,b);}
+  out.push('collide a z='+a.z.toFixed(2)+' b z='+b.z.toFixed(2)+' (b被撞走)');
+  const fake=[{team:0,x:0.2,z:34,removed:false},{team:0,x:0.9,z:34,removed:false},
+    {team:1,x:1.4,z:34,removed:false},{team:1,x:0.1,z:20,removed:false}];
+  out.push('score='+scoreEnd(fake).join(':')+' (应2:0)');
+  const fake2=[{team:1,x:0.1,z:34,removed:false},{team:0,x:0.3,z:34,removed:false}];
+  out.push('score2='+scoreEnd(fake2).join(':')+' (应0:1)');
+  // 模拟整局：双方随机投壶跑完3局
+  let simOK=true;
+  for(let end=0;end<3;end++){
+    const stones=[];
+    for(let i=0;i<8;i++){
+      const s={team:i%2,x:0,z:2,vx:(Math.random()-.5)*0.6,vz:7+Math.random()*3.4,
+        spin:[-1,0,1][i%3],angle:0,removed:false};
+      stones.push(s);
+      for(let t=0;t<900;t++){
+        for(const st of stones)stepStone(st,1/60,false);
+        for(let i2=0;i2<stones.length;i2++)for(let j=i2+1;j<stones.length;j++)collide(stones[i2],stones[j]);
+        if(stones.every(st=>Math.hypot(st.vx,st.vz)<0.05))break;
+      }
+      for(const st of stones)if(Math.abs(st.x)>SHEET_W/2||st.z>BACK_Z)st.removed=true;
+    }
+    const sc=scoreEnd(stones);
+    out.push('simEnd'+(end+1)+' score='+sc.join(':')+' stones='+stones.filter(s=>!s.removed).length);
+    if(sc[0]>0&&sc[1]>0)simOK=false;
+  }
+  out.push('simOK='+simOK);
+  document.title='TEST '+out.join(' | ');
+  const pre=document.createElement('pre');pre.id='testOut';pre.textContent=out.join('\n');
+  pre.style.cssText='position:fixed;inset:auto 0 0 0;z-index:99;background:#000;color:#0f0;padding:12px;font-size:14px';
+  document.body.appendChild(pre);
+}
+updateHUD();
+</script>
+</body>
+</html>
